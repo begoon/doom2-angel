@@ -5,6 +5,13 @@ rewrites `DOOM2.EXE` (Doom II v1.666, pirated build) to add demo-viewing tools,
 including a small picture-in-picture window showing the **opponent's view** in
 two-player games.
 
+![Patched Doom II playing the demo 1_DDLS01.LMP: the framed window at the top right shows the opponent's view](docs/opponent-view.png)
+
+*The patched game playing `1_DDLS01.LMP` in DOSBox Staging, with the opponent
+window set to always on. The framed window at the top right is the scene from
+the opponent's position, rendered by Doom at 64 × 32. The large number at the top
+left is most likely the opponent's health from the two-player overlay.*
+
 **The author of the patch is unknown.** None of the files contain a name,
 copyright line or credits: ANGEL.EXE identifies itself only as "DoomKIT", and the
 only text in ANGEL.WAD is the default stamp of the DeuTex tool. The Russian name
