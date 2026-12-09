@@ -48,8 +48,9 @@ on the normal 320 × 200 screen:
   a marker showing where they are relative to your view, with arrows when they
   are off-screen.
 - **Small gameplay aids.** A crosshair (for hitscan weapons only, or for all
-  weapons), a switch for light flicker, a "BFG muffler", a movement macro, and a
-  key to switch the view to the other player.
+  weapons), a quick 180° turn ("FLICER"), a "BFG muffler", a run-up macro, a sound
+  alert when the opponent comes into sight, and a key to switch the view to the
+  other player.
 - **Demo tools.** A progress bar and a time counter while a demo plays,
   fast-forward, slow motion, freeze, and seeking forward to a given second by
   typing `GOTO <seconds>`.
@@ -62,8 +63,8 @@ See [Keys](#keys) for the full list.
 
 - **It patches the executable, not the game data.** ANGEL.EXE is a small DOS
   program that rewrites `DOOM2.EXE` in place: it writes 5.4 KB of new 32-bit code
-  into the file and redirects 25 places in Doom's code to it with `call` and
-  `jmp` instructions. It works only on one exact build, Doom II 1.666 (the
+  into the file, redirects 22 places in Doom's code to it with `call` and `jmp`
+  instructions, and makes 11 small byte edits. It works only on one exact build, Doom II 1.666 (the
   "pirated" build, 686,921 bytes), because every address is hard-coded.
   `ANGEL.WAD` supplies the extra graphics (frame, crosshair, arrows, progress
   bar).
@@ -82,9 +83,11 @@ See [Keys](#keys) for the full list.
   the scene again from the opponent's position, and switches back. To keep this
   fast it caches the expensive angle tables for both view sizes.
 - **It hooks Doom's own routines** for building tic commands, handling key
-  presses, drawing the screen, changing the view size and playing back demos. It
-  also changes the demo version byte to 110, so demos recorded with it are marked
-  as different from normal 1.666 demos.
+  presses, drawing the screen, changing the view size, the timer, and recording
+  and playing back demos. Demos it records use version 110 and store the full
+  16-bit turning angle (5 bytes per tic instead of 4); it still plays normal 1.666
+  demos. It also removes the "This version of DOOM has been modified" banner and
+  its key wait, so `-file ANGEL.WAD` starts straight away.
 - **It was made without Doom's source code.** The files are dated October 1997,
   two months before id Software released the source, and the code is
   hand-written assembly. The author found every function and variable by
@@ -100,6 +103,8 @@ The details and evidence for all of this are in [Research](#research).
 | `vendor/ANGEL.WAD` | PWAD with the graphics the patched game draws (10,604 bytes, 1997-10-16) |
 | `vendor/1_DDLS01.LMP` | A demo recorded with the patched game (249,458 bytes) |
 | `patch.py` | Re-implementation of the ANGEL.EXE loader, to patch without DOS |
+| `tools/disasm.py` | Annotated disassembler for the injected code, with Doom names |
+| `disasm/angel.lst` | Its output: every injected instruction and every patch record |
 
 `DOOM2.EXE` and `DOOM2.WAD` are not included; you need your own copy.
 
@@ -211,14 +216,17 @@ Both code areas are all zeros (unused padding) in the original executable.
 
 Of the 33 records:
 
-- 25 replace instructions with `call`/`jmp` into Code1 or Code2. Where a hook
+- 22 replace instructions with `call`/`jmp` into Code1 or Code2. Where a hook
   returns to the game, it continues to the same address the original instruction
   pointed to. For example, the call at `0x5939A` originally goes to `0x55F24`,
   and the injected routine ends by calling `0x55F24`.
-- The others change single bytes, NOP out instructions, or rewrite short
-  sequences in place.
+- 11 change single bytes, NOP out instructions, or rewrite short sequences in
+  place. One of them is in Doom's data, not its code.
 - The byte at `0x5D89D` changes from `0x6A` (106, the 1.666 demo version) to
   `0x6E` (110). The demo `1_DDLS01.LMP` starts with `0x6E`.
+
+Every record is listed, with the Doom function it lands in, in
+[Hooks into Doom](#hooks-into-doom).
 
 For mapping call targets to file offsets: calls between Doom's code and Code1
 need no shift, but calls that cross between Code2 and the rest are off by
@@ -320,7 +328,9 @@ rather than typed as raw bytes. The evidence:
   itself, and a jump table of relative offsets for the hotkeys.
 - **A slip a compiler would not make.** At `0x81F88`,
   `test byte ptr [edi+0x31], 0` always sets the zero flag, so the jump after it
-  can never be taken; it looks like a typo for `cmp`.
+  can never be taken; it looks like a typo for `cmp`. It is the latch of the
+  "FLICER" quick turn (key `K`), which therefore fires on every tic instead of
+  once per press.
 - **Floating point in a fixed-point game.** The direction marker uses x87
   instructions (`fild`, `fidiv`, `fptan`, `fimul`) directly, while Doom does all
   its maths in fixed point.
@@ -369,8 +379,8 @@ They are switched by keys (see [Keys](#keys)) and by bits of an options word
 | Opponent view window, top right | `0x0001` | `]` |
 | Two-player overlay (frag counts, opponent health, respawn hint) | `0x0002` | `[` |
 | Opponent window all the time | `0x0004` | `` ` `` |
-| Opponent window while the opponent is dead ("RED WINDOW MODE") | `0x0008` | `L` |
-| Light flicker ("FLICER") | `0x0010` | `K` |
+| Opponent window while the opponent is dead, with a red frame ("RED WINDOW MODE") | `0x0008` | `L` |
+| Quick 180° turn on the strafe key ("FLICER"), not light flicker | `0x0010` | `K` |
 | BFG muffler | `0x0020` | `\` |
 | Crosshair (`AIM`) | `0x0040`, `0x0080` | `G` |
 | Opponent direction marker | `0x0100` | `V` |
@@ -394,13 +404,13 @@ a chat message is typed: after `T` until `Enter`.
 |-----|--------|---------|
 | `]` | Opponent view window | on |
 | `` ` `` | Opponent window all the time, not only around the opponent's death | off |
-| `L` | Opponent window while the opponent is dead. Shows `RED WINDOW MODE ON/OFF` | on |
-| `[` | Two-player overlay: both players' frag counts, the opponent's health and the respawn hint. In deathmatch, your frags are drawn at x=256 and the opponent's at x=304, in the status bar's big red digits, just under the opponent window (y=39) or at the top of the screen (y=8) when the window is hidden. Frags are counted the way the status bar counts them: kills of the other player minus suicides | on |
+| `L` | Opponent window while the opponent is dead. Shows `RED WINDOW MODE ON/OFF`. While the opponent is dead the `RAMKA` frame is drawn with a colour shift of `0xB5`, which moves its greys into the palette's reds, so the frame turns red | on |
+| `[` | Two-player overlay: both players' frag counts, the opponent's health, the respawn hint, and a sight alert (Doom's `tink` sound, `sfx` 0x57, when the opponent comes into sight after being out of sight for at least 89 frames; checked with Doom's `P_CheckSight` every tic). In deathmatch, your frags are drawn at x=256 and the opponent's at x=304, in the status bar's big red digits, just under the opponent window (y=39) or at the top of the screen (y=8) when the window is hidden. Frags are counted the way the status bar counts them: kills of the other player minus suicides | on |
 | `'` | Respawn hint when the opponent dies: which deathmatch start they will respawn at. Off: a big number on screen for 104 tics (about 3 s). On: a `SECTOR n` message | number |
 | `;` | Opponent's health (the other *player*, not a monster). Off: a number on screen. On: an `ENEMY HEALTH IS n%` message whenever it changes | number |
 | `V` | Opponent direction marker. In your field of view: `PD` above and `PU` below the opponent's screen column. Outside it: `LEFT` at the bottom left or `RIGHT` at the bottom right | off |
 | `G` | Crosshair, cycling off → hitscan weapons only (fist, pistol, shotgun, chaingun, super shotgun) → all weapons → off | off |
-| `K` | Light flicker. Shows `FLICER ON/OFF` | on |
+| `K` | "FLICER", a quick 180° turn, not light flicker. Shows `FLICER ON/OFF`. When the strafe key is held, a hook in `G_BuildTiccmd` flips bit 12 of the mouse's horizontal movement (`mousex`) and clears Doom's strafe flag, so `mousex` is used for turning instead: `angleturn -= mousex << 3`, and `0x1000 << 3` is `0x8000`, half a circle. A latch was meant to make this happen once per press, but it never engages because of the `test byte [edi+0x31], 0` slip (see [Written by hand in assembly](#written-by-hand-in-assembly)). Read literally, the code turns the player 180° on every tic while strafe is held, and strafing does not work while the option is on. This is a reading of the code and has not been tried in the game | on |
 | `\` | BFG muffler. Shows `BFG MUFFLER ON/OFF`. With the BFG selected, it adds Use presses to the tics after Fire; the purpose is not clear from the code | off |
 | `C` | Run-up macro, most likely for crossing gaps: runs backward for 16 tics, then forward for 28 tics (see [The run-up macro](#the-run-up-macro-key-c)) | action |
 | Right `Ctrl` | Switch the displayed player to the next player in the game | action |
@@ -463,7 +473,7 @@ and a time counter in seconds are drawn too.
 
 The options word holds one bit per feature (table above). Its default is
 `0x101B`: opponent window, two-player overlay, window while the opponent is
-dead, light flicker and demo tools on; everything else off.
+dead, the "FLICER" quick turn and demo tools on; everything else off.
 
 ### doomkit.cfg
 
@@ -508,18 +518,19 @@ symbols.
    per-row and per-column distance and scale tables, and the lighting tables,
    all for a 64 × 32 view. Doom's projection scales with the view width, so the
    small view keeps the normal 90° field of view.
-5. Restores `setblocks` and writes 253 and 3 into two of Doom's view globals,
-   which places the window in the top-right corner of the 320 × 200 screen.
+5. Restores `setblocks` and writes 253 and 3 into Doom's `viewwindowx` and
+   `viewwindowy`, which places the window in the top-right corner of the
+   320 × 200 screen.
 6. Calls Doom's normal render routine (`R_RenderPlayerView`, `0x71DC4`) with
    the opponent's player record, so the whole engine runs for them: BSP walk,
    walls, floors and ceilings, sprites.
 7. Calls the view-size recalculation again, so the main view is correct when the
    next frame is rendered.
 
-Step 5 is confirmed to write those two values, but how they move the drawing is
-not: Doom's column drawers normally use offset tables built during the
-recalculation, not those globals directly. The window does appear at the top
-right in the game.
+The two globals in step 5 are confirmed as `viewwindowx` and `viewwindowy`:
+`D_Display` uses the first to centre the pause graphic over the view. How the
+DOS renderer's column drawers use them was not traced, but the window does
+appear at the top right in the game.
 
 The recalculation normally runs only when the player changes the screen size,
 and it is slow, partly because it rebuilds the angle-to-column tables with long
@@ -538,7 +549,8 @@ Conditions for the window:
 
 - exactly 2 players in the game;
 - view size 10 or 11 (full width with status bar, or full screen);
-- the game is not paused;
+- the game is in a level (`gamestate` is `GS_LEVEL`, not the intermission,
+  finale or title screen);
 - option bit `0x0001` (key `]`, on by default).
 
 With the default options the window is not on all the time:
@@ -588,20 +600,117 @@ A Doom II demo recorded with the patched game. Header (13 bytes):
 | 8 | 1 | Console player |
 | 9–12 | 1, 1, 0, 0 | Players 1 and 2 in game |
 
-The data repeats every 10 bytes, which fits 5 bytes per player per tic rather
-than the usual 4, consistent with the changed format of version 110. The file
-does not end with Doom's usual `0x80` end marker, and its exact layout has not
-been fully confirmed. The patched code chooses between 4 and 5 bytes per tic by
-checking a header byte against `0x6E` when it measures demo length for the
-progress bar. The file's timestamp (2097-07-11) is bogus.
+The data repeats every 10 bytes: 5 bytes per player per tic rather than the
+usual 4. The disassembly explains why. The patched `G_WriteDemoTiccmd` stores the
+full 16-bit turning angle (`angleturn`) instead of only its high byte, and the
+patched demo reader in `G_Ticker` reads it back for version 110 demos. Normal
+version 106 demos still play. The file does not end with Doom's usual `0x80` end
+marker, and its exact layout has not been fully confirmed. The file's timestamp
+(2097-07-11) is bogus.
+
+### Disassembly
+
+[`disasm/angel.lst`](disasm/angel.lst) is a full, annotated listing of both
+injected blocks, about 1,800 lines. It is generated from `vendor/ANGEL.EXE`
+alone, so no Doom file is needed to rebuild it:
+
+```sh
+pip install capstone
+python3 tools/disasm.py vendor/ANGEL.EXE > disasm/angel.lst
+```
+
+The listing has:
+
+- the 33 patch records, each with the Doom function it lands in and what it
+  changes;
+- Code1 and Code2 disassembled at the addresses they run at, with a header at
+  every hook entry saying which Doom call site jumps there;
+- calls into Doom resolved to function names (`V_DrawPatch`,
+  `R_RenderPlayerView`, `P_CheckSight`, `S_StartSound`, `Z_Malloc` and so on);
+- `[esi+X]` operands resolved to Doom variables (`players[]`, `displayplayer`,
+  `gamestate`, `setblocks`, `viewwindowx`, `demo_p`, `prndindex` and so on) and
+  `[edi+X]` operands to fields of the patch's own data block;
+- the data block decoded: options, hotkeys, state bytes, the strings and the
+  hotkey dispatch table.
+
+Addresses are written as `C:xxxxx`, an offset in Doom's code object (DOOM2.EXE
+file offset = `C + 0x3FA14`), and `D:xxxxx`, an offset in Doom's data object,
+which is what Doom's own absolute operands hold. Code1 runs at `C:41050`. Code2
+runs at `C:43020`, one page after where its file offset would put it (see
+[Running from an unknown address](#running-from-an-unknown-address)).
+
+The Doom names were found by reading the pirated 1.666 DOOM2.EXE: error and
+debug strings, call structure, and Doom's later-released source as a guide. The
+executable has no symbols, so every name is an identification, not a label from
+id Software. The ones used by the patch:
+
+| Doom function | `C:` | Doom variable | `D:` |
+|---------------|------|---------------|------|
+| `I_FinishUpdate` | `16510` | `ticcount` | `28DB4` |
+| `D_ProcessEvents` | `19600` | `players[]` | `2AAE0` |
+| `D_Display` | `196C0` | `demobuffer`, `demo_p` | `2AFDC`, `2AFE0` |
+| `G_BuildTiccmd` | `1BFA0` | `mousex`, `mousey` | `2AFA0`, `2AFA4` |
+| `G_DoLoadLevel` | `1C4B0` | `gametic` | `2B024` |
+| `G_InitNew` | `1DA20` | `displayplayer`, `consoleplayer` | `2B03C`, `2B040` |
+| `G_DoPlayDemo` | `1DF20` | `demorecording` | `2B054` |
+| `M_Responder` | `1F420` | `gamestate` | `2B058` |
+| `M_Drawer` | `20110` | `deathmatch` | `2B060` |
+| `P_Random` | `20570` | `deathmatch_p`, `deathmatchstarts[]` | `2BDB8`, `2BDBC` |
+| `M_WriteFile` | `20620` | `rndtable[]`, `prndindex` | `125AC`, `126B0` |
+| `P_CheckSight` | `2B160` | `viewwindowx`, `viewwindowy`, `viewheight` | `31F74`, `31F78`, `31F7C` |
+| `P_SpawnMobj`, `P_RemoveMobj` | `2D940`, `2DA60` | `viewangletox[]`, `xtoviewangle[]` | `34C44`, `38C80` |
+| `R_PointToAngle2` | `31B40` | `setblocks`, `setdetail`, `setsizeneeded` | `38C48`, `38C4C`, `38C50` |
+| `R_SetViewSize`, `R_ExecuteSetViewSize` | `31E50`, `31E70` | `tallnum[]`, `shortnum[]` | `74F58`, `74F30` |
+| `R_RenderPlayerView` | `323B0` | chat input text | `75388` |
+| `W_CacheLumpName`, `V_DrawPatch` | `350F0`, `356A0` | `lastpress` (last scancode) | `28D6C` |
+| `Z_Init`, `Z_Free`, `Z_Malloc` | `359B0`, `35A00`, `35A90` | `demoname` | `2A9F8` |
+| `S_StartSound` | `3B630` | | |
+
+### Hooks into Doom
+
+All 22 redirected calls and jumps and the 11 in-place edits, by Doom function:
+
+| Doom function | `C:` | Change |
+|---------------|------|--------|
+| timer tick | `16917` | `ticcount++` replaced: freeze, slow motion and fast-forward work by holding back or adding tics |
+| `I_Quit` | `170C4` | Before `D_QuitNetGame`: a demo still being recorded is written to disk, so quitting does not lose it |
+| `D_ProcessEvents` | `19624` | Before `M_Responder`: the demo keys get the event first |
+| `D_Display` | `196C0`, `196CD` | At entry: the hook can skip drawing the whole frame (fast-forward), signalled back through the carry flag; `jne` becomes `jb` to read it |
+| `D_Display` | `19774`, `197A9`, `197C0` | `viewheight == 200` tests changed so the shorter 187-line view during demos still counts as full screen |
+| `D_Display` | `19978` | Before `M_Drawer`: demo bar and time, two-player overlay, frags, direction marker, crosshair |
+| `D_Display` | `19986` | Before `I_FinishUpdate`: the opponent window |
+| `D_DoomMain` | `1A93C` | After `Z_Init`: read `doomkit.cfg` |
+| `D_DoomMain` | `1AA53` | A call NOPed out, and in data at `D:216B4` the first `=` of the "This version of DOOM has been modified" banner is set to 0, so the banner and its key wait are gone |
+| `G_BuildTiccmd` | `1C3F5` | "FLICER" quick turn (key `K`) |
+| `G_BuildTiccmd` | `1C4A0` | At the end: run-up macro, BFG muffler, sight check between the two players |
+| `G_DoLoadLevel` | `1C5BD` | At the end: rebuild the cache of deathmatch starts used for the respawn view |
+| `G_Ticker` | `1C995` | Before `G_InitNew`: reset the patch's state |
+| `G_Ticker` | `1CA7B` | When copying a player's ticcmd: if the player is dead, set button bit `0x40` |
+| `G_Ticker` | `1CAC4` | Demo reading: the 16-bit `angleturn` of version 110 demos |
+| `G_DoNewGame` | `1DA0A` | Before `G_InitNew`: reset the patch's state |
+| `G_WriteDemoTiccmd` | `1DD4E`, `1DD66`, `1DDA5` | Write the full 16-bit `angleturn`: 5 bytes per tic instead of 4 |
+| `G_BeginRecording` | `1DE89` | Demo version byte 106 → 110 |
+| `G_DoPlayDemo` | `1DF53` | Accept versions 106 and 110 |
+| `G_DoPlayDemo` | `1DFFA` | Measure the demo's length for the progress bar and start the demo tools |
+| `G_CheckDemoStatus` | `1E14D` | Before `D_AdvanceDemo`: reset the patch's state |
+| `M_Responder` | `1F8A0` | Dispatch the 12 hotkeys (ignored while chat is typed) |
+| `P_SpawnMobj` | `2D9B5` | `P_Random` returns 0 while the patch spawns its temporary objects for the respawn view, so the random sequence, and with it demo sync, is not disturbed |
+| `R_SetViewSize` | `31E50` | Remember the size the player asked for |
+| `R_ExecuteSetViewSize` | `31E91` | Full-screen view height 200 → 187 during demo playback, leaving room for the progress bar |
+| `R_ExecuteSetViewSize` | `31FBD` | Instead of `R_InitTextureMapping`: copy the cached angle tables |
+| `V_DrawPatch` | `3578F` | Column loop: colour shift when the `lchc` marker is on the stack (red frame, coloured numbers) |
+
+The bit `0x40` set for dead players and the exact sequence of the temporary
+spawns were read from the code and not traced further in the game.
 
 ### Method
 
 - Strings and headers read directly from the files.
 - The LE header, object table, page map and fixup records of DOOM2.EXE parsed
   to locate the code blocks and the borrowed pointer.
-- The injected code disassembled with Capstone as 32-bit x86, based at its
-  DOOM2.EXE file offsets.
+- The injected code disassembled with Capstone as 32-bit x86, and Doom's own
+  code around every call and variable it uses disassembled to name them (see
+  [Disassembly](#disassembly)).
 - Every patch site compared against the original DOOM2.EXE (pirated 1.666) to
   confirm the bytes being replaced are sensible instructions and that the hooks
   return to the original targets.
