@@ -354,23 +354,52 @@ printf '\x1b\x10gv\\c'"'"';[]k\x9d`l.,/' > doomkit.cfg
 
 ### The opponent view window
 
-One injected routine (Code1, reached from the hook at `0x5939A`) runs on every
-frame while the screen is drawn. It:
+The patch does not shrink a finished picture. It makes Doom render the scene a
+second time, directly at 64 × 32 pixels, through Doom's own view-size mechanism
+(the same one the `-` and `=` keys use).
+
+One injected routine (Code1 at `0x80C31`, reached from the hook at `0x5939A`)
+runs on every frame while the screen is drawn. The Doom function names below are
+matches against Doom's later-released source; the 1.666 executable has no
+symbols.
 
 1. Picks the other player: with the displayed player `p` (0 or 1), it uses
    `players[1 - p]` (`player_t` is `0x118` bytes).
-2. Draws the `RAMKA` graphic ("frame" in Russian) at x=318, y=39 as the border.
-3. Sets the view size to 2 (64 × 32 pixels) and recalculates the view.
-4. Moves the view window to x=253, y=3, the top-right corner of the 320×200
-   screen.
-5. Renders the scene from that player's position.
-6. Restores the normal view size and view.
+2. Draws the `RAMKA` graphic ("frame" in Russian) at x=318, y=39 as the border,
+   with Doom's patch-drawing call (`V_DrawPatch`).
+3. Saves Doom's view-size setting (`setblocks`, 10 or 11 during play) and sets
+   it to 2. The menu never goes below 3, so this size is normally unreachable.
+   Doom's formula gives a view 2 × 32 = 64 pixels wide and 32 pixels high.
+4. Calls Doom's view-size recalculation (`R_ExecuteSetViewSize`, `0x71884`).
+   That recomputes the scaling factors: the screen centre, the projection, the
+   per-row and per-column distance and scale tables, and the lighting tables,
+   all for a 64 × 32 view. Doom's projection scales with the view width, so the
+   small view keeps the normal 90° field of view.
+5. Restores `setblocks` and writes 253 and 3 into two of Doom's view globals,
+   which places the window in the top-right corner of the 320 × 200 screen.
+6. Calls Doom's normal render routine (`R_RenderPlayerView`, `0x71DC4`) with
+   the opponent's player record, so the whole engine runs for them: BSP walk,
+   walls, floors and ceilings, sprites.
+7. Calls the view-size recalculation again, so the main view is correct when the
+   next frame is rendered.
 
-A second routine (Code2, reached from the hook at `0x719D1`) replaces Doom's
-view-size recalculation when exactly two players are in the game. It keeps two
-cached copies (two `0x450C`-byte buffers) of the renderer's angle-to-column
-tables, one for each view size, and swaps them instead of recomputing them twice
-every frame.
+Step 5 is confirmed to write those two values, but how they move the drawing is
+not: Doom's column drawers normally use offset tables built during the
+recalculation, not those globals directly. The window does appear at the top
+right in the game.
+
+The recalculation normally runs only when the player changes the screen size,
+and it is slow, partly because it rebuilds the angle-to-column tables with long
+loops. A second routine (Code2 at `0x8206D`, reached from the hook at
+`0x719D1` inside the recalculation) replaces that table rebuild when exactly two
+players are in the game. It keeps two cached copies (two `0x450C`-byte buffers)
+of the tables, one for the full view and one for 64 × 32, and copies the right
+one back instead of recomputing. The rest of the recalculation still runs twice
+per frame.
+
+The second render is cheap in pixels (64 × 32 is about 3% of 320 × 200), but
+Doom still walks the map tree and sorts sprites a second time from the
+opponent's position, and that is the main extra cost.
 
 Conditions for the window:
 
