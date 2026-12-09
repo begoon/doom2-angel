@@ -130,8 +130,143 @@ Of the 33 records:
 - The byte at `0x5D89D` changes from `0x6A` (106, the 1.666 demo version) to
   `0x6E` (110). The demo `1_DDLS01.LMP` starts with `0x6E`.
 
-For mapping call targets: in the injected code, relative targets resolve to
-DOOM2.EXE file offsets with a constant shift of `0x1000`.
+For mapping call targets to file offsets: calls between Doom's code and Code1
+need no shift, but calls that cross between Code2 and the rest are off by
+`0x1000`, because Code2 lives in a different LE object (see
+[Where the code lives](#where-the-code-lives)).
+
+### Where the code lives
+
+The patch adds no bytes to DOOM2.EXE and overwrites no Doom code or data. Both
+code blocks go into zero padding at the ends of memory pages that the DOS
+extender loads anyway.
+
+DOOM2.EXE is a 16-bit DOS/4GW extender with a 32-bit LE program appended at file
+offset `0x25214` (the LE header itself is at `0x27ACC`). The LE program has three
+objects (segments), each stored in the file as whole 4 KB pages, and the page
+map is sequential:
+
+| Object | Contents | Real size | Space in file | File range |
+|--------|----------|-----------|---------------|------------|
+| 1 | Doom's 32-bit code | `0x4102E` | 66 pages (`0x42000`) | `0x3FA14`–`0x81A14` |
+| 2 | A tiny 16-bit helper | `0x19` | 1 page (`0x1000`) | `0x81A14`–`0x82A14` |
+| 3 | Doom's data | `0x85A70` | 38 pages, the last one short (`0x135` bytes) | `0x82A14`–`0xA7B49` (end of file) |
+
+- **Code1** (3,288 bytes) is written at `0x80A64`. Doom's code ends at `0x80A42`
+  with a `ret`, so Code1 starts `0x22` bytes later, in the zero padding of
+  object 1's last page, and ends at `0x8173C`, before the page does.
+- **Code2** (2,145 bytes) is written at `0x81A34`: `0x20` bytes into object 2's
+  only page, just past the helper's `0x19` bytes, also in padding. It ends at
+  `0x82295`.
+
+DOS/4GW loads whole pages into memory, so the padding is loaded too, even though
+the object's official size says it is unused. That is why the file stays at
+exactly 686,921 bytes, why the patcher checks that exact size, and why
+`patch.py` refuses to write unless both areas are all zeros.
+
+#### Why two blocks
+
+The code does not fit into one gap. The patch is 5,433 bytes (`0xCD8 + 0x861`),
+and no single gap is that big:
+
+| Gap | Free | Used by | Left |
+|-----|------|---------|------|
+| End of object 1, `0x80A42`–`0x81A14` | `0xFD2` = 4,050 bytes | Code1, 3,288 bytes | 728 bytes |
+| Object 2 page after the helper, to `0x82A14` | `0xFE7` = 4,071 bytes | Code2, 2,145 bytes | 1,919 bytes |
+| End of object 3 | none | | |
+
+Object 3 is the last thing in the file and its last page is stored short, so it
+has no padding to use; adding bytes there would grow the file. The author put
+roughly the first 60% of the code into object 1 and the rest, together with the
+data block (options word, keys, strings, cached graphics pointers), into object
+2. About 2.6 KB of space is still free.
+
+#### Running from an unknown address
+
+The DOS/4GW loader applies relocations only to Doom's own code, so the injected
+code does not know where it is in memory or where Doom's variables are. It solves
+this three ways:
+
+1. **It finds itself.** Code1 starts with `call $+5; pop esi`, which gets the
+   current instruction address. Its data block is a fixed `0x1FD0` bytes after
+   Code1's start, which is where Code2 begins in memory.
+2. **It borrows a pointer Doom already has.** It reads the dword `0x30` bytes
+   before Code1. That is the operand of a `mov edx, …` in Doom's last function,
+   with a fixup to object 3 + `0x1F79C` (it is at object 1 + `0x41020`). By the
+   time the game runs, the loader has relocated it, so subtracting `0x1F79C`
+   gives the real base of Doom's data object. All of Doom's variables (the
+   player array, the displayed player, the view size, the random index) are
+   reached from that base.
+3. **It uses only relative calls.** The hooks and the calls back into Doom are
+   relative `E8`/`E9` instructions, so they work anywhere, provided the distances
+   between the pieces are right.
+
+That last condition has one risky assumption. Code2 is in a different object,
+so its distance from Doom's code depends on where DOS/4GW places object 2 in
+memory, not on its linked address (objects 1 and 2 are linked `0x50000` apart).
+The hook offsets show the author assumed object 2 is loaded one page after the
+end of object 1's pages, `0x43000` bytes after the start of object 1. That
+matches how DOS/4GW behaves in practice, not anything the format guarantees, and
+it held in DOSBox Staging.
+
+### Written by hand in assembly
+
+Doom was compiled with Watcom C. The injected blocks are almost certainly
+hand-written x86 assembly, most likely put through an assembler such as TASM
+rather than typed as raw bytes. The evidence:
+
+- **No compiler-style function setup.** There are no stack frames. Almost
+  every routine starts with `pushal`, calls a shared helper that loads `esi`
+  (Doom's data base) and `edi` (the patch's data block), and ends with `popal`.
+- **Private calling conventions.**
+  - The carry flag is used as an argument: `stc` or `clc` right before
+    `call 0x814FB` selects between two modes of the number-drawing routine.
+  - One routine checks for a magic value `0x6368636C` (bytes `lchc`) at a fixed
+    position on the stack and changes its behaviour when it is there.
+  - Registers keep a meaning across routines: `ecx` = the opponent, `edx` = the
+    displayed player, `edi` = the data block, `esi` = Doom's data base.
+- **Assembly idioms.** `or eax,eax` to test for zero, `xchg` to swap and read in
+  one step, `rep movsd` to copy the cached view tables, `call $+5; pop` to find
+  itself, and a jump table of relative offsets for the hotkeys.
+- **A slip a compiler would not make.** At `0x81F88`,
+  `test byte ptr [edi+0x31], 0` always sets the zero flag, so the jump after it
+  can never be taken; it looks like a typo for `cmp`.
+- **Floating point in a fixed-point game.** The direction marker uses x87
+  instructions (`fild`, `fidiv`, `fptan`, `fimul`) directly, while Doom does all
+  its maths in fixed point.
+- **The loader is classic DOS assembly too:** `int 21h` calls and `$`-terminated
+  strings printed with function `09h`.
+
+Calls into Doom's own functions follow Watcom's register calling convention,
+with arguments in `eax`, `edx`, `ebx`, `ecx` in that order. For example, the
+frame is drawn with x=318 in `eax`, y=39 in `edx`, the screen number in `ebx`
+and the graphic in `ecx`, which matches Doom's
+`V_DrawPatch(x, y, screen, patch)`.
+
+"DoomKIT" and the loader's `Code1 [0000 bytes]`, `Code2`, `Hooks [00]` report
+suggest a reusable kit that assembled the blocks and built the patch table, but
+the code itself was written instruction by instruction.
+
+### Made without Doom's source code
+
+ANGEL.EXE and ANGEL.WAD are dated 1997-10-16. id Software released the Doom
+source code (Linux Doom 1.10) on 1997-12-23, about two months later, and that
+source was for version 1.10, not 1.666, so it would not have given these
+addresses anyway. The author had to find every function and variable the patch
+uses (the player array, displayed player, view size and window, renderer
+entry, key events, tic commands, random table index) by disassembling the
+Watcom-compiled DOOM2.EXE.
+
+They had some public groundwork: the WAD and demo formats and much of the game
+logic were documented by fans in 1994 ("The Unofficial Doom Specs"), and
+DeHackEd had already mapped the data tables inside the executables, including
+1.666. The new mechanisms (picture-in-picture by caching two sets of view
+tables, and predicting the respawn spot from the random table) are the author's
+own work.
+
+File dates are easy to change, so the date order cannot be proved. The demo
+version the patch uses, 110, equals the version number of the later source
+release, but it is also simply the next number after 1.9 (109).
 
 ### Features added to Doom II
 
@@ -301,6 +436,8 @@ progress bar. The file's timestamp (2097-07-11) is bogus.
 ### Method
 
 - Strings and headers read directly from the files.
+- The LE header, object table, page map and fixup records of DOOM2.EXE parsed
+  to locate the code blocks and the borrowed pointer.
 - The injected code disassembled with Capstone as 32-bit x86, based at its
   DOOM2.EXE file offsets.
 - Every patch site compared against the original DOOM2.EXE (pirated 1.666) to
