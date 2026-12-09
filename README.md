@@ -19,6 +19,11 @@ The opponent window appeared at the top right of the screen as expected.
 
 `DOOM2.EXE` and `DOOM2.WAD` are not included; you need your own copy.
 
+The files in `vendor/` are not mine. ANGEL.EXE, ANGEL.WAD and 1_DDLS01.LMP were
+made by an unknown author around 1997 and circulated freely without a licence.
+They are kept here unchanged for preservation and research. If you are the
+author, please get in touch.
+
 | File | MD5 | SHA-256 |
 |------|-----|---------|
 | `ANGEL.EXE` | `da22bfd455161ab72d5896c34c3cf438` | `30729991a8d1d687e6794ff11d96fbae32d2a3b45441390d978879e4b337798b` |
@@ -33,7 +38,8 @@ ANGEL.EXE patches only the **1.666 (Pirated)** build: 686,921 bytes, MD5
 `0x000A7B49` (686,921), stopping with `Invalid File Length.` otherwise. It checks
 only the size, not a checksum.
 
-Known Doom II executables:
+Known Doom II executables (from the Doom Wiki's
+[DOOM2.EXE](https://doomwiki.org/wiki/DOOM2.EXE) page):
 
 | Version | File date | Size (bytes) | MD5 |
 |---------|-----------|--------------|-----|
@@ -474,3 +480,9 @@ progress bar. The file's timestamp (2097-07-11) is bogus.
   return to the original targets.
 - The patched executable run in DOSBox Staging 0.83.1, where the opponent window
   was seen on screen.
+
+## License
+
+`patch.py` and this README are released under the [MIT License](LICENSE). The
+MIT License does not cover the files in `vendor/` (see [Contents](#contents)).
+Doom II is © id Software.
