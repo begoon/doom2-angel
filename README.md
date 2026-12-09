@@ -11,6 +11,13 @@ only text in ANGEL.WAD is the default stamp of the DeuTex tool. The Russian name
 of one graphic (`RAMKA`, "frame") suggests a Russian-speaking author. If you know
 who wrote it, please open an issue.
 
+The author most likely did all of this without Doom's source code. The files are
+dated October 1997, two months before id Software released the source, and that
+release was for version 1.10, not 1.666. Every function and variable the patch
+uses had to be found by disassembling the compiled `DOOM2.EXE`, and the new code
+was written by hand in assembly (see
+[Made without Doom's source code](#made-without-dooms-source-code)).
+
 Status: the patch has been applied and run in DOSBox Staging 0.83.1 on macOS.
 The opponent window appeared at the top right of the screen as expected.
 
