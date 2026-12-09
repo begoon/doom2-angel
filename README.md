@@ -5,6 +5,12 @@ rewrites `DOOM2.EXE` (Doom II v1.666, pirated build) to add demo-viewing tools,
 including a small picture-in-picture window showing the **opponent's view** in
 two-player games.
 
+**The author of the patch is unknown.** None of the files contain a name,
+copyright line or credits: ANGEL.EXE identifies itself only as "DoomKIT", and the
+only text in ANGEL.WAD is the default stamp of the DeuTex tool. The Russian name
+of one graphic (`RAMKA`, "frame") suggests a Russian-speaking author. If you know
+who wrote it, please open an issue.
+
 Status: the patch has been applied and run in DOSBox Staging 0.83.1 on macOS.
 The opponent window appeared at the top right of the screen as expected.
 
