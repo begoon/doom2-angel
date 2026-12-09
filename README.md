@@ -9,8 +9,10 @@ two-player games.
 
 *The patched game playing `1_DDLS01.LMP` in DOSBox Staging, with the opponent
 window set to always on. The framed window at the top right is the scene from
-the opponent's position, rendered by Doom at 64 × 32. The large number at the top
-left is most likely the opponent's health from the two-player overlay.*
+the opponent's position, rendered by Doom at 64 × 32. The numbers come from the
+two-player overlay: under the window are the frag counts, yours on the left (4,
+the same as FRAG on the status bar) and the opponent's on the right (2); the
+large number at the top left is the opponent's health (102).*
 
 **The author of the patch is unknown.** None of the files contain a name,
 copyright line or credits: ANGEL.EXE identifies itself only as "DoomKIT", and the
@@ -365,7 +367,7 @@ They are switched by keys (see [Keys](#keys)) and by bits of an options word
 | Feature | Option bit | Key |
 |---------|------------|-----|
 | Opponent view window, top right | `0x0001` | `]` |
-| Two-player overlay (opponent health, respawn hint) | `0x0002` | `[` |
+| Two-player overlay (frag counts, opponent health, respawn hint) | `0x0002` | `[` |
 | Opponent window all the time | `0x0004` | `` ` `` |
 | Opponent window while the opponent is dead ("RED WINDOW MODE") | `0x0008` | `L` |
 | Light flicker ("FLICER") | `0x0010` | `K` |
@@ -393,7 +395,7 @@ a chat message is typed: after `T` until `Enter`.
 | `]` | Opponent view window | on |
 | `` ` `` | Opponent window all the time, not only around the opponent's death | off |
 | `L` | Opponent window while the opponent is dead. Shows `RED WINDOW MODE ON/OFF` | on |
-| `[` | Two-player overlay: the opponent's health and the respawn hint | on |
+| `[` | Two-player overlay: both players' frag counts, the opponent's health and the respawn hint. In deathmatch, your frags are drawn at x=256 and the opponent's at x=304, in the status bar's big red digits, just under the opponent window (y=39) or at the top of the screen (y=8) when the window is hidden. Frags are counted the way the status bar counts them: kills of the other player minus suicides | on |
 | `'` | Respawn hint when the opponent dies: which deathmatch start they will respawn at. Off: a big number on screen for 104 tics (about 3 s). On: a `SECTOR n` message | number |
 | `;` | Opponent's health (the other *player*, not a monster). Off: a number on screen. On: an `ENEMY HEALTH IS n%` message whenever it changes | number |
 | `V` | Opponent direction marker. In your field of view: `PD` above and `PU` below the opponent's screen column. Outside it: `LEFT` at the bottom left or `RIGHT` at the bottom right | off |
