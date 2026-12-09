@@ -8,6 +8,68 @@ two-player games.
 Status: the patch has been applied and run in DOSBox Staging 0.83.1 on macOS.
 The opponent window appeared at the top right of the screen as expected.
 
+## About the patch
+
+### What it does
+
+ANGEL turns Doom II into a tool for two-player deathmatch, both for playing it
+and for watching recorded demos of it. Everything is drawn by the game itself,
+on the normal 320 × 200 screen:
+
+- **Opponent view.** A small framed window in the top-right corner shows the
+  scene through the other player's eyes. By default it appears when the opponent
+  dies, showing the spot where they are about to respawn (predicted from Doom's
+  random number table), and stays a moment after they respawn. A key makes it
+  permanent.
+- **Information about the opponent.** Their health, as a number or as an
+  `ENEMY HEALTH IS n%` message; which deathmatch start they will respawn at; and
+  a marker showing where they are relative to your view, with arrows when they
+  are off-screen.
+- **Small gameplay aids.** A crosshair (for hitscan weapons only, or for all
+  weapons), a switch for light flicker, a "BFG muffler", a movement macro, and a
+  key to switch the view to the other player.
+- **Demo tools.** A progress bar and a time counter while a demo plays,
+  fast-forward, slow motion, freeze, and seeking forward to a given second by
+  typing `GOTO <seconds>`.
+- **Settings.** Every feature has a hotkey and a bit in an options word; both
+  can be changed with a 17-byte `doomkit.cfg` file.
+
+See [Keys](#keys) for the full list.
+
+### How it works
+
+- **It patches the executable, not the game data.** ANGEL.EXE is a small DOS
+  program that rewrites `DOOM2.EXE` in place: it writes 5.4 KB of new 32-bit code
+  into the file and redirects 25 places in Doom's code to it with `call` and
+  `jmp` instructions. It works only on one exact build, Doom II 1.666 (the
+  "pirated" build, 686,921 bytes), because every address is hard-coded.
+  `ANGEL.WAD` supplies the extra graphics (frame, crosshair, arrows, progress
+  bar).
+- **It hides its code in padding.** The new code goes into unused zero bytes at
+  the ends of two memory pages of the executable, which the DOS/4GW extender
+  loads anyway. The file does not grow and no Doom code or data is overwritten.
+  The code is split into two blocks because neither gap is big enough for all of
+  it.
+- **It is position-independent.** The loader never relocates the new code, so it
+  finds its own address with `call $+5; pop esi`, finds Doom's data by borrowing
+  a pointer from Doom's own code that the loader has already relocated, and uses
+  only relative calls.
+- **It reuses Doom's renderer.** The opponent window is not a scaled-down copy of
+  the screen. Each frame, the patch switches Doom's view size to a tiny 64 × 32
+  setting that the menu cannot reach, lets Doom recompute its projection, renders
+  the scene again from the opponent's position, and switches back. To keep this
+  fast it caches the expensive angle tables for both view sizes.
+- **It hooks Doom's own routines** for building tic commands, handling key
+  presses, drawing the screen, changing the view size and playing back demos. It
+  also changes the demo version byte to 110, so demos recorded with it are marked
+  as different from normal 1.666 demos.
+- **It was made without Doom's source code.** The files are dated October 1997,
+  two months before id Software released the source, and the code is
+  hand-written assembly. The author found every function and variable by
+  disassembling the Watcom-compiled executable.
+
+The details and evidence for all of this are in [Research](#research).
+
 ## Contents
 
 | Path | What it is |
