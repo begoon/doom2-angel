@@ -639,10 +639,42 @@ which is what Doom's own absolute operands hold. Code1 runs at `C:41050`. Code2
 runs at `C:43020`, one page after where its file offset would put it (see
 [Running from an unknown address](#running-from-an-unknown-address)).
 
-The Doom names were found by reading the pirated 1.666 DOOM2.EXE: error and
-debug strings, call structure, and Doom's later-released source as a guide. The
-executable has no symbols, so every name is an identification, not a label from
-id Software. The ones used by the patch:
+#### Where the Doom names come from
+
+DOOM2.EXE has no symbol table. In the compiled code a call into Doom is only an
+address, such as `call 0x356A0`, and a variable is only an offset. The names in
+the listing are labels attached here by recognising what each function does.
+They are the names used in Doom's source code, which id Software released in
+December 1997. The functions were matched in four ways:
+
+- **Error and debug strings.** Many Doom functions print messages that name
+  them or are easy to find in the source. `Z_Malloc: failed on allocation of %i
+  bytes` is used by only one function, so that function is `Z_Malloc`. The same
+  works for `W_GetNumForName: %s not found!`, `R_InitTextures: bad texture
+  directory`, `Demo is from a different game version!` and others.
+- **Call structure.** Once a few functions are known, their neighbours follow.
+  `D_Display` is the function that calls `M_Drawer` and then `I_FinishUpdate` at
+  its end. `G_DoPlayDemo` is the one that checks the demo version byte and uses
+  the "different game version" string.
+- **Behaviour against the source.** The constants and the order of operations
+  match the C code. `P_Random` advances `prndindex` and reads
+  `rndtable[prndindex & 0xFF]`. `V_DrawPatch` loops over a patch's columns.
+  `R_ExecuteSetViewSize` computes the view width as `setblocks * 32`.
+- **Data layout.** Variables are named from how the code uses them. `players[]`
+  is an array indexed in steps of `0x118` bytes, the size of `player_t` in the
+  source. `gamestate` is compared with 0 (`GS_LEVEL`) before the level is drawn.
+
+The released source is for a later version (1.10, for Linux), so the 1.666 DOS
+build differs in places, and every name is an identification, not a label from
+id Software. Most are firm because a string or the call structure pins them
+down. A few are looser: the timer tick routine is left unnamed, and two call
+sites are marked as inlined code.
+
+The patch author had none of this in 1997. They found the same functions from
+the strings and the call structure alone, and they needed only the addresses,
+not the names (see [Made without Doom's source code](#made-without-dooms-source-code)).
+
+The Doom names used by the patch:
 
 | Doom function | `C:` | Doom variable | `D:` |
 |---------------|------|---------------|------|
