@@ -135,22 +135,87 @@ DOOM2.EXE file offsets with a constant shift of `0x1000`.
 
 ### Features added to Doom II
 
-From the strings and the injected code:
+Most features are aimed at two-player deathmatch and at watching demos of it.
+They are switched by keys (see [Keys](#keys)) and by bits of an options word
+(see [Options word](#options-word)).
 
-| Feature | Evidence |
-|---------|----------|
-| Opponent view window in two-player games | see [below](#the-opponent-view-window) |
-| Enemy health of the monster you aim at | `ENEMY HEALTH IS %` |
-| Current sector number | `SECTOR` |
-| Crosshair | `AIM` graphic in ANGEL.WAD |
-| Demo progress bar | `LMPBAR`, `LMPBARP`, Doom's own `M_THERMO` |
-| Jump to a point in a demo | `GOTO` command, `WRONG SEEK` error |
-| Light flicker on/off | `FLICER ON` / `FLICER OFF` |
-| BFG sound muffler | `BFG MUFFLER ON` / `BFG MUFFLER OFF` |
-| Red damage flash on/off (probably) | `RED WINDOW MODE ON` / `RED WINDOW MODE OFF` |
-| Settings file | reads `doomkit.cfg`, else prints `Using Defaults.` |
+| Feature | Option bit | Key |
+|---------|------------|-----|
+| Opponent view window, top right | `0x0001` | `]` |
+| Two-player overlay (opponent health, respawn hint) | `0x0002` | `[` |
+| Opponent window all the time | `0x0004` | `` ` `` |
+| Opponent window while the opponent is dead ("RED WINDOW MODE") | `0x0008` | `L` |
+| Light flicker ("FLICER") | `0x0010` | `K` |
+| BFG muffler | `0x0020` | `\` |
+| Crosshair (`AIM`) | `0x0040`, `0x0080` | `G` |
+| Opponent direction marker | `0x0100` | `V` |
+| Respawn hint as a "SECTOR n" message instead of a number | `0x0200` | `'` |
+| Opponent health as an "ENEMY HEALTH IS n%" message instead of a number | `0x0400` | `;` |
+| Health of all other players in 3–4 player games | `0x0800` | none |
+| Demo tools: progress bar, time counter, `GOTO`, demo keys | `0x1000` | none |
 
-Which keys switch these features on has not been decoded yet.
+The keys below were decoded from the injected code but not all of them have
+been tried in the game yet.
+
+### Keys
+
+The patched game checks every key press against a table of 12 hotkeys
+(dispatch table at DOOM2.EXE file offset `0x81D6B`, 12 entries of
+`key byte, dword handler offset`). The key codes are filled in at start-up from
+the settings block, so `doomkit.cfg` can rebind them. Hotkeys are ignored while
+a chat message is typed: after `T` until `Enter`.
+
+| Key | Action | Default |
+|-----|--------|---------|
+| `]` | Opponent view window | on |
+| `` ` `` | Opponent window all the time, not only around the opponent's death | off |
+| `L` | Opponent window while the opponent is dead. Shows `RED WINDOW MODE ON/OFF` | on |
+| `[` | Two-player overlay: the opponent's health and the respawn hint | on |
+| `'` | Respawn hint when the opponent dies: which deathmatch start they will respawn at. Off: a big number on screen for 104 tics (about 3 s). On: a `SECTOR n` message | number |
+| `;` | Opponent's health (the other *player*, not a monster). Off: a number on screen. On: an `ENEMY HEALTH IS n%` message whenever it changes | number |
+| `V` | Opponent direction marker. In your field of view: `PD` above and `PU` below the opponent's screen column. Outside it: `LEFT` at the bottom left or `RIGHT` at the bottom right | off |
+| `G` | Crosshair, cycling off → hitscan weapons only (fist, pistol, shotgun, chaingun, super shotgun) → all weapons → off | off |
+| `K` | Light flicker. Shows `FLICER ON/OFF` | on |
+| `\` | BFG muffler. Shows `BFG MUFFLER ON/OFF`. With the BFG selected, it adds Use presses to the tics after Fire; the purpose is not clear from the code | off |
+| `C` | Movement macro: only when standing still, runs backward for 16 tics, then forward for 28 tics | action |
+| Right `Ctrl` | Switch the displayed player to the next player in the game | action |
+
+Demo keys. They work only while a demo is playing and the demo tools option
+(`0x1000`) is on. With demo tools on, the progress bar (`LMPBAR`, `LMPBARP`)
+and a time counter in seconds are drawn too.
+
+| Input | Action |
+|-------|--------|
+| Hold `,` | Fast-forward |
+| Hold `.` | Slow motion: the game advances one tic in three |
+| `/` | Freeze until `/` is pressed again |
+| `T`, `GOTO 120`, `Enter` | Fast-forward to second 120 of the demo. Seeking backwards is not possible and prints `WRONG SEEK` |
+
+### Options word
+
+The options word holds one bit per feature (table above). Its default is
+`0x101B`: opponent window, two-player overlay, window while the opponent is
+dead, light flicker and demo tools on; everything else off.
+
+### doomkit.cfg
+
+At start-up the patched game reads `doomkit.cfg` from the current directory and
+prints `I_DoomKit: Config Used.`. It must be exactly 17 bytes: if the file is
+missing, shorter or longer, it prints `I_DoomKit: Using Defaults.`. The file is
+raw binary, not text:
+
+| Offset | Size | Content | Default |
+|--------|------|---------|---------|
+| 0 | 2 | Options word, little-endian | `1B 10` (`0x101B`) |
+| 2 | 12 | Hotkeys: G, V, \\, C, ', ;, [, ], K, right Ctrl, \`, L | `67 76 5C 63 27 3B 5B 5D 6B 9D 60 6C` |
+| 14 | 3 | Demo keys: slow motion, fast-forward, freeze | `2E 2C 2F` (`.` `,` `/`) |
+
+Key codes are Doom key codes: lowercase ASCII for letters and symbols, `0x9D`
+for right Ctrl. To make a file with the defaults:
+
+```sh
+printf '\x1b\x10gv\\c'"'"';[]k\x9d`l.,/' > doomkit.cfg
+```
 
 ### The opponent view window
 
@@ -177,18 +242,17 @@ Conditions for the window:
 - exactly 2 players in the game;
 - view size 10 or 11 (full width with status bar, or full screen);
 - the game is not paused;
-- option bit 0 in the settings (on by default).
+- option bit `0x0001` (key `]`, on by default).
 
-Default options word: `0x101B`. With these defaults the window is not on all the
-time:
+With the default options the window is not on all the time:
 
-- **While the opponent is dead** (option bit 3, on), it shows the view from
+- **While the opponent is dead** (bit `0x0008`, key `L`, on), it shows the view from
   where they will respawn. It reads Doom's random table one step ahead of the
   current index (`rndtable[prndindex + 1]`) to predict which deathmatch start the
   game will pick, and raises the camera to eye level there.
 - **After they respawn**, it stays for 48 more frames, then disappears.
-- **Always on**: option bit 2 (off by default) shows the opponent's view all the
-  time.
+- **Always on**: bit `0x0004` (key `` ` ``, off by default) shows the opponent's
+  view all the time.
 
 The prediction of the respawn spot is a reading of the code and has not been
 checked frame by frame.
@@ -199,11 +263,11 @@ A PWAD with 8 lumps, all graphics used by the patched executable:
 
 | Lump | Size | Use |
 |------|------|-----|
-| `AIM` | 231 | Crosshair |
-| `LEFT` | 378 | Arrow |
-| `RIGHT` | 378 | Arrow |
-| `PD` | 207 | Probably page down |
-| `PU` | 207 | Probably page up |
+| `AIM` | 231 | Crosshair (key `G`) |
+| `LEFT` | 378 | Direction marker: opponent is off-screen to the left (key `V`) |
+| `RIGHT` | 378 | Direction marker: opponent is off-screen to the right (key `V`) |
+| `PD` | 207 | Direction marker: pointer down, drawn above the opponent (key `V`) |
+| `PU` | 207 | Direction marker: pointer up, drawn below the opponent (key `V`) |
 | `RAMKA` | 1276 | Frame around the opponent window ("ramka" is Russian for "frame") |
 | `LMPBAR` | 7048 | Demo progress bar |
 | `LMPBARP` | 712 | Progress bar marker |
