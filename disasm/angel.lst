@@ -15,7 +15,7 @@
 ; file 0718A5  C:31E91   e802170100                 R_ExecuteSetViewSize         -> C:43598  ; full-screen viewheight 200 -> 187 during demo playback (room for the bar)
 ; file 05DA0E  C:1DFFA   e8c4550200                 G_DoPlayDemo                 -> C:435C3  ; measure demo length, start demo tools
 ; file 05632B  C:16917   e9f1cc0200                 timer tick routine           -> C:4360D  ; jmp: ticcount++ replaced (freeze, slow motion, fast-forward)
-; file 0751A3  C:3578F   e811da0000                 V_DrawPatch                  -> C:431A5  ; column loop: colour shift for the patch's numbers
+; file 0751A3  C:3578F   e811da0000                 V_DrawPatchDirect            -> C:431A5  ; column loop: colour shift for the patch's numbers
 ; file 05D41E  C:1DA0A   e8aa570200                 G_DoNewGame                  -> C:431B9  ; call G_InitNew -> reset patch state first
 ; file 05C3A9  C:1C995   e81f680200                 G_Ticker (inlined G_DoNewGame) -> C:431B9  ; call G_InitNew -> reset patch state first
 ; file 06D3C9  C:2D9B5   e85a580100                 P_SpawnMobj                  -> C:43214  ; call P_Random -> 0 while caching spawn spots (demo sync)
@@ -244,7 +244,7 @@ C:412D3  58                     pop eax
 C:412D4  b83e010000             mov eax, 0x13e                          
 C:412D9  ba27000000             mov edx, 0x27                           
 C:412DE  33db                   xor ebx, ebx                            
-C:412E0  e8bb43ffff             call 0x356a0                            ; Doom V_DrawPatch
+C:412E0  e8bb43ffff             call 0x356a0                            ; Doom V_DrawPatchDirect
 C:412E5  59                     pop ecx                                 
 C:412E6  59                     pop ecx                                 
 C:412E7  5a                     pop edx                                 
@@ -363,7 +363,7 @@ C:41464  58                     pop eax
 C:41465  bac8000000             mov edx, 0xc8                           
 C:4146A  33db                   xor ebx, ebx                            
 C:4146C  b840010000             mov eax, 0x140                          
-C:41471  e82a42ffff             call 0x356a0                            ; Doom V_DrawPatch
+C:41471  e82a42ffff             call 0x356a0                            ; Doom V_DrawPatchDirect
 C:41476  eb35                   jmp 0x414ad                             ; loc_414AD
 loc_41478:
 C:41478  50                     push eax                                
@@ -384,7 +384,7 @@ C:4149D  40                     inc eax
 C:4149E  c1e003                 shl eax, 3                              
 C:414A1  bac8000000             mov edx, 0xc8                           
 C:414A6  33db                   xor ebx, ebx                            
-C:414A8  e8f341ffff             call 0x356a0                            ; Doom V_DrawPatch
+C:414A8  e8f341ffff             call 0x356a0                            ; Doom V_DrawPatchDirect
 loc_414AD:
 C:414AD  58                     pop eax                                 
 C:414AE  50                     push eax                                
@@ -401,7 +401,7 @@ C:414CD  babb000000             mov edx, 0xbb
 C:414D2  33db                   xor ebx, ebx                            
 C:414D4  40                     inc eax                                 
 C:414D5  c1e003                 shl eax, 3                              
-C:414D8  e8c341ffff             call 0x356a0                            ; Doom V_DrawPatch
+C:414D8  e8c341ffff             call 0x356a0                            ; Doom V_DrawPatchDirect
 loc_414DD:
 C:414DD  c3                     ret                                     
 sub_414DE:
@@ -431,7 +431,7 @@ C:41524  b8a8000000             mov eax, 0xa8
 C:41529  ba5e000000             mov edx, 0x5e                           
 C:4152E  02972a000000           add dl, byte ptr [edi + 0x2a]           
 C:41534  33db                   xor ebx, ebx                            
-C:41536  e86541ffff             call 0x356a0                            ; Doom V_DrawPatch
+C:41536  e86541ffff             call 0x356a0                            ; Doom V_DrawPatchDirect
 C:4153B  61                     popal                                   
 C:4153C  c3                     ret                                     
 loc_4153D:
@@ -673,7 +673,7 @@ C:41862  8bc8                   mov ecx, eax
 C:41864  58                     pop eax                                 
 C:41865  ba48000000             mov edx, 0x48                           
 C:4186A  33db                   xor ebx, ebx                            
-C:4186C  e82f3effff             call 0x356a0                            ; Doom V_DrawPatch
+C:4186C  e82f3effff             call 0x356a0                            ; Doom V_DrawPatchDirect
 C:41871  58                     pop eax                                 
 C:41872  50                     push eax                                
 C:41873  8b8710010000           mov eax, dword ptr [edi + 0x110]        
@@ -687,7 +687,7 @@ C:4188E  8bc8                   mov ecx, eax
 C:41890  58                     pop eax                                 
 C:41891  ba88000000             mov edx, 0x88                           
 C:41896  33db                   xor ebx, ebx                            
-C:41898  e8033effff             call 0x356a0                            ; Doom V_DrawPatch
+C:41898  e8033effff             call 0x356a0                            ; Doom V_DrawPatchDirect
 C:4189D  eb67                   jmp 0x41906                             ; loc_41906
 loc_4189F:
 C:4189F  83fb00                 cmp ebx, 0                              
@@ -705,7 +705,7 @@ C:418C2  58                     pop eax
 C:418C3  b826000000             mov eax, 0x26                           
 C:418C8  ba9b000000             mov edx, 0x9b                           
 C:418CD  33db                   xor ebx, ebx                            
-C:418CF  e8cc3dffff             call 0x356a0                            ; Doom V_DrawPatch
+C:418CF  e8cc3dffff             call 0x356a0                            ; Doom V_DrawPatchDirect
 C:418D4  eb30                   jmp 0x41906                             ; loc_41906
 loc_418D6:
 C:418D6  50                     push eax                                
@@ -721,7 +721,7 @@ C:418F4  58                     pop eax
 C:418F5  b830010000             mov eax, 0x130                          
 C:418FA  ba9b000000             mov edx, 0x9b                           
 C:418FF  33db                   xor ebx, ebx                            
-C:41901  e89a3dffff             call 0x356a0                            ; Doom V_DrawPatch
+C:41901  e89a3dffff             call 0x356a0                            ; Doom V_DrawPatchDirect
 loc_41906:
 C:41906  61                     popal                                   
 C:41907  eb1a                   jmp 0x41923                             ; loc_41923
@@ -915,7 +915,7 @@ C:41B5A  8b0c96                 mov ecx, dword ptr [esi + edx*4]
 C:41B5D  8b4500                 mov eax, dword ptr [ebp]                
 C:41B60  8b5504                 mov edx, dword ptr [ebp + 4]            
 C:41B63  33db                   xor ebx, ebx                            
-C:41B65  e8363bffff             call 0x356a0                            ; Doom V_DrawPatch
+C:41B65  e8363bffff             call 0x356a0                            ; Doom V_DrawPatchDirect
 C:41B6A  297d00                 sub dword ptr [ebp], edi                
 C:41B6D  5b                     pop ebx                                 
 C:41B6E  59                     pop ecx                                 
@@ -941,7 +941,7 @@ C:41B98  8b0c96                 mov ecx, dword ptr [esi + edx*4]
 C:41B9B  8b4500                 mov eax, dword ptr [ebp]                
 C:41B9E  8b5504                 mov edx, dword ptr [ebp + 4]            
 C:41BA1  33db                   xor ebx, ebx                            
-C:41BA3  e8f83affff             call 0x356a0                            ; Doom V_DrawPatch
+C:41BA3  e8f83affff             call 0x356a0                            ; Doom V_DrawPatchDirect
 C:41BA8  5b                     pop ebx                                 
 C:41BA9  59                     pop ecx                                 
 loc_41BAA:
@@ -1193,7 +1193,7 @@ C:43178  edi+158  db 49 5f 44 6f 6f 6d 4b 69 74 3a 20 24 55 73 69 6e
 C:43188  edi+168  db 67 20 44 65 66 61 75 6c 74 73 2e 0d 0a 24 43 6f
 C:43198  edi+178  db 6e 66 69 67 20 55 73 65 64 2e 0d 0a 24
 
-; ---- entry from C:3578F in V_DrawPatch: column loop: colour shift for the patch's numbers
+; ---- entry from C:3578F in V_DrawPatchDirect: column loop: colour shift for the patch's numbers
 C:431A5  83c050                 add eax, 0x50                           
 C:431A8  8a0b                   mov cl, byte ptr [ebx]                  
 C:431AA  817c24286c636863       cmp dword ptr [esp + 0x28], 0x6368636c  ; 'lchc' colour marker

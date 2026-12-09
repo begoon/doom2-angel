@@ -341,7 +341,7 @@ Calls into Doom's own functions follow Watcom's register calling convention,
 with arguments in `eax`, `edx`, `ebx`, `ecx` in that order. For example, the
 frame is drawn with x=318 in `eax`, y=39 in `edx`, the screen number in `ebx`
 and the graphic in `ecx`, which matches Doom's
-`V_DrawPatch(x, y, screen, patch)`.
+`V_DrawPatchDirect(x, y, screen, patch)`.
 
 "DoomKIT" and the loader's `Code1 [0000 bytes]`, `Code2`, `Hooks [00]` report
 suggest a reusable kit that assembled the blocks and built the patch table, but
@@ -509,7 +509,7 @@ symbols.
 1. Picks the other player: with the displayed player `p` (0 or 1), it uses
    `players[1 - p]` (`player_t` is `0x118` bytes).
 2. Draws the `RAMKA` graphic ("frame" in Russian) at x=318, y=39 as the border,
-   with Doom's patch-drawing call (`V_DrawPatch`).
+   with Doom's `V_DrawPatchDirect`, which draws straight into video memory.
 3. Saves Doom's view-size setting (`setblocks`, 10 or 11 during play) and sets
    it to 2. The menu never goes below 3, so this size is normally unreachable.
    Doom's formula gives a view 2 × 32 = 64 pixels wide and 32 pixels high.
@@ -625,7 +625,7 @@ The listing has:
   changes;
 - Code1 and Code2 disassembled at the addresses they run at, with a header at
   every hook entry saying which Doom call site jumps there;
-- calls into Doom resolved to function names (`V_DrawPatch`,
+- calls into Doom resolved to function names (`V_DrawPatchDirect`,
   `R_RenderPlayerView`, `P_CheckSight`, `S_StartSound`, `Z_Malloc` and so on);
 - `[esi+X]` operands resolved to Doom variables (`players[]`, `displayplayer`,
   `gamestate`, `setblocks`, `viewwindowx`, `demo_p`, `prndindex` and so on) and
@@ -658,11 +658,58 @@ December 1997. The functions were matched in four ways:
   the "different game version" string.
 - **Behaviour against the source.** The constants and the order of operations
   match the C code. `P_Random` advances `prndindex` and reads
-  `rndtable[prndindex & 0xFF]`. `V_DrawPatch` loops over a patch's columns.
+  `rndtable[prndindex & 0xFF]`. `V_DrawPatchDirect` loops over a patch's columns.
   `R_ExecuteSetViewSize` computes the view width as `setblocks * 32`.
 - **Data layout.** Variables are named from how the code uses them. `players[]`
   is an array indexed in steps of `0x118` bytes, the size of `player_t` in the
   source. `gamestate` is compared with 0 (`GS_LEVEL`) before the level is drawn.
+
+An example: the drawing routine the patch calls at `C:356A0`. It starts like
+this:
+
+```
+C:356AE  movsx eax, word [ecx+6]   ; patch->topoffset
+C:356B2  sub   edx, eax            ; y -= topoffset
+C:356B4  movsx eax, word [ecx+4]   ; patch->leftoffset
+C:356BC  sub   ecx, eax            ; x -= leftoffset
+C:356C2  test  ecx, ecx  / jl  bad ; x < 0
+C:356CF  cmp   eax, 320  / jg  bad ; x + width > SCREENWIDTH
+C:356D6  test  edx, edx  / jl  bad ; y < 0
+C:356E4  cmp   eax, 200  / jg  bad ; y + height > SCREENHEIGHT
+C:356EB  cmp   ebx, 4    / jbe ok  ; scrn <= 4
+C:356F0  push  D:23730             ; "Bad V_DrawPatchDirect" -> I_Error
+```
+
+and the C source has the same check, line for line:
+
+```c
+y -= SHORT(patch->topoffset);
+x -= SHORT(patch->leftoffset);
+#ifdef RANGECHECK
+if (x<0 || x+SHORT(patch->width) > SCREENWIDTH || y<0
+    || y+SHORT(patch->height) > SCREENHEIGHT || (unsigned)scrn>4)
+    I_Error ("Bad V_DrawPatchDirect");
+#endif
+```
+
+The arguments fit too: Watcom passes x in `eax`, y in `edx`, the screen in
+`ebx` and the graphic in `ecx`, matching `(x, y, scrn, patch)`.
+
+This name was first written down as `V_DrawPatch`, and the mistake shows why a
+string is only an anchor. Doom has three near-identical patch drawers, and
+DOOM2.EXE has `Bad V_DrawPatch` as well as `Bad V_DrawPatchDirect`. Following
+which code pushes which string settles it. `Bad V_DrawPatch` (`D:23720`) is used
+by `C:35420`, which has 64 callers and is the real `V_DrawPatch`, and by
+`C:35560`, which has one caller and is `V_DrawPatchFlipped`. `C:356A0` pushes
+`Bad V_DrawPatchDirect` (`D:23730`). The rest of its code agrees: it writes
+`1 << (x & 3)` to port `0x3C5`, the VGA plane mask, so it draws straight into
+planar video memory instead of into Doom's screen buffer. The released source
+keeps that DOS code commented out inside `V_DrawPatchDirect`
+(`outp (SC_INDEX+1,1<<(x&3))`).
+
+Range checks like this one were left on in the DOS builds, but many functions
+have no string at all. Those were named from their callers and callees, or from
+their behaviour against the source, working outward from the anchored ones.
 
 The released source is for a later version (1.10, for Linux), so the 1.666 DOS
 build differs in places, and every name is an identification, not a label from
@@ -694,7 +741,7 @@ The Doom names used by the patch:
 | `R_PointToAngle2` | `31B40` | `setblocks`, `setdetail`, `setsizeneeded` | `38C48`, `38C4C`, `38C50` |
 | `R_SetViewSize`, `R_ExecuteSetViewSize` | `31E50`, `31E70` | `tallnum[]`, `shortnum[]` | `74F58`, `74F30` |
 | `R_RenderPlayerView` | `323B0` | chat input text | `75388` |
-| `W_CacheLumpName`, `V_DrawPatch` | `350F0`, `356A0` | `lastpress` (last scancode) | `28D6C` |
+| `W_CacheLumpName`, `V_DrawPatchDirect` | `350F0`, `356A0` | `lastpress` (last scancode) | `28D6C` |
 | `Z_Init`, `Z_Free`, `Z_Malloc` | `359B0`, `35A00`, `35A90` | `demoname` | `2A9F8` |
 | `S_StartSound` | `3B630` | | |
 
@@ -730,7 +777,7 @@ All 22 redirected calls and jumps and the 11 in-place edits, by Doom function:
 | `R_SetViewSize` | `31E50` | Remember the size the player asked for |
 | `R_ExecuteSetViewSize` | `31E91` | Full-screen view height 200 → 187 during demo playback, leaving room for the progress bar |
 | `R_ExecuteSetViewSize` | `31FBD` | Instead of `R_InitTextureMapping`: copy the cached angle tables |
-| `V_DrawPatch` | `3578F` | Column loop: colour shift when the `lchc` marker is on the stack (red frame, coloured numbers) |
+| `V_DrawPatchDirect` | `3578F` | Column loop: colour shift when the `lchc` marker is on the stack (red frame, coloured numbers) |
 
 The bit `0x40` set for dead players and the exact sequence of the temporary
 spawns were read from the code and not traced further in the game.

@@ -64,7 +64,7 @@ DOOM_FUNCS = {
     0x31E70: "R_ExecuteSetViewSize",
     0x323B0: "R_RenderPlayerView",
     0x350F0: "W_CacheLumpName",
-    0x356A0: "V_DrawPatch",
+    0x356A0: "V_DrawPatchDirect",
     0x359B0: "Z_Init",
     0x35A00: "Z_Free",
     0x35A90: "Z_Malloc",
@@ -185,7 +185,7 @@ HOOKS = {
     0x31E50: ("R_SetViewSize", "jmp at entry: remember the requested size"),
     0x31E91: ("R_ExecuteSetViewSize", "full-screen viewheight 200 -> 187 during demo playback (room for the bar)"),
     0x31FBD: ("R_ExecuteSetViewSize", "call R_InitTextureMapping -> cached tables"),
-    0x3578F: ("V_DrawPatch", "column loop: colour shift for the patch's numbers"),
+    0x3578F: ("V_DrawPatchDirect", "column loop: colour shift for the patch's numbers"),
 }
 
 
