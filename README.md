@@ -402,10 +402,53 @@ a chat message is typed: after `T` until `Enter`.
 | `G` | Crosshair, cycling off → hitscan weapons only (fist, pistol, shotgun, chaingun, super shotgun) → all weapons → off | off |
 | `K` | Light flicker. Shows `FLICER ON/OFF` | on |
 | `\` | BFG muffler. Shows `BFG MUFFLER ON/OFF`. With the BFG selected, it adds Use presses to the tics after Fire; the purpose is not clear from the code | off |
-| `C` | Movement macro: only when standing still, runs backward for 16 tics, then forward for 28 tics | action |
+| `C` | Run-up macro, most likely for crossing gaps: runs backward for 16 tics, then forward for 28 tics (see [The run-up macro](#the-run-up-macro-key-c)) | action |
 | Right `Ctrl` | Switch the displayed player to the next player in the game | action |
 
-Demo keys. They work only while a demo is playing and the demo tools option
+#### The run-up macro (key `C`)
+
+Doom has no jump, so the only way to cross a gap is to run off the edge fast
+enough to fly over it. Starting at the edge from a standstill gives only a slow
+step off. The `C` macro takes a run-up automatically.
+
+The code (routine `0x80A82`, hooked into Doom's tic-command builder) works like
+this:
+
+- `C` starts two counters, 16 tics backward and then 28 tics forward, unless a
+  macro is already running.
+- On every tic where the player presses no movement key, it overrides the tic
+  command: run speed backward (−50) for the first 16 tics, then run speed
+  forward (+50) for the next 28. Pressing a movement key takes over and pauses
+  the macro until the keys are released.
+- It acts only in live play. In demo playback the recorded commands are used.
+
+Simulating Doom's movement (thrust `forwardmove × 2048` per tic, friction
+`0xE800/0x10000` per tic) gives:
+
+| Moment | Position from start | Speed |
+|--------|---------------------|-------|
+| End of the backward phase (tic 16) | 139 units back | 13.2 units/tic backward |
+| Furthest back | about 168 units back | 0 |
+| Back at the starting point (tic 41) | 0 | 14.1 units/tic forward (85% of the maximum 16.7) |
+| End of the forward phase (tic 44) | 57 units ahead | 14.8 units/tic forward |
+| Coasting to a stop | about 180 units ahead | 0 |
+
+The timing makes the player pass the starting point at nearly full running speed
+and keep accelerating for 3 more tics, which is what is needed to launch off a
+ledge. The purpose is inferred from this; the macro has not been tried in the
+game.
+
+One quirk: the backward command is written as one 16-bit value, `0xFFCE`. That
+sets the forward move to −50 (`0xCE`) and also the side move to −1 (`0xFF`), a
+tiny strafe left of about 5 units over the backward phase. It looks like a side
+effect of writing both bytes at once rather than something intended.
+
+To try it: start a game without `-playdemo`, stand at the edge of a ledge facing
+the gap, release all keys and press `C`.
+
+#### Demo keys
+
+Demo keys work only while a demo is playing and the demo tools option
 (`0x1000`) is on. With demo tools on, the progress bar (`LMPBAR`, `LMPBARP`)
 and a time counter in seconds are drawn too.
 
