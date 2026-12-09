@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Apply the ANGEL (DoomKIT) patch to a DOOM2.EXE without DOS.
 
-Does exactly what the 16-bit loader inside ANGEL.EXE does:
-  1. checks that DOOM2.EXE is 686,921 bytes (pirated 1.666 build);
+Accepts only the exact ANGEL.EXE vendored here and the exact pirated
+1.666 DOOM2.EXE (both checked by MD5), then does what the 16-bit loader
+inside ANGEL.EXE does:
+  1. checks that DOOM2.EXE is 686,921 bytes;
   2. writes Code1 (0xCD8 bytes) at file offset 0x80A64;
   3. writes Code2 (0x861 bytes) at file offset 0x81A34;
   4. applies the 33 records of the patch table.
@@ -15,8 +17,9 @@ import hashlib
 import struct
 import sys
 
+ANGEL_MD5 = "da22bfd455161ab72d5896c34c3cf438"
 EXPECTED_SIZE = 0xA7B49  # 686,921
-EXPECTED_MD5 = "b9c24975cb0c064a7c4f39c1d0b999ae"
+EXPECTED_MD5 = "b9c24975cb0c064a7c4f39c1d0b999ae"  # DOOM2.EXE 1.666 (Pirated)
 PATCHED_MD5 = "75c9ae283d45009959c3be750262fb7d"
 
 # (file offset in ANGEL.EXE, length, file offset in DOOM2.EXE)
@@ -33,6 +36,10 @@ def main() -> int:
     path = sys.argv[2]
     exe = bytearray(open(path, "rb").read())
 
+    angel_md5 = hashlib.md5(angel).hexdigest()
+    if angel_md5 != ANGEL_MD5:
+        print(f"wrong ANGEL.EXE: md5 {angel_md5} (expected {ANGEL_MD5})")
+        return 1
     md5 = hashlib.md5(exe).hexdigest()
     if md5 == PATCHED_MD5:
         print("already patched")
@@ -41,7 +48,8 @@ def main() -> int:
         print(f"Invalid File Length: {len(exe)} (expected {EXPECTED_SIZE})")
         return 1
     if md5 != EXPECTED_MD5:
-        print(f"warning: unexpected MD5 {md5}, patching anyway (size matches)")
+        print(f"wrong DOOM2.EXE: md5 {md5} (expected {EXPECTED_MD5})")
+        return 1
 
     for src, size, dst in (CODE1, CODE2):
         if any(exe[dst : dst + size]):

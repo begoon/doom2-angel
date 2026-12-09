@@ -64,9 +64,11 @@ cp vendor/ANGEL.WAD vendor/1_DDLS01.LMP ~/DOOM2-angel/
 ```
 
 `patch.py` repeats exactly what the ANGEL.EXE loader does (see
-[How ANGEL.EXE patches](#how-angelexe-patches)). It refuses files of the wrong
-size, files already patched, and files whose code areas are not empty. Its
-output is byte-for-byte identical to the result of the original loader logic.
+[How ANGEL.EXE patches](#how-angelexe-patches)). It is strict: it accepts only
+the vendored ANGEL.EXE (MD5 `da22bfd455161ab72d5896c34c3cf438`) and only the
+1.666 (Pirated) DOOM2.EXE (MD5 `b9c24975cb0c064a7c4f39c1d0b999ae`), and refuses
+anything else, including an already-patched file. Its output is byte-for-byte
+identical to the result of the original loader logic.
 
 ### With the original ANGEL.EXE (in DOS or DOSBox)
 
